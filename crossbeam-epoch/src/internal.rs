@@ -191,7 +191,19 @@ impl Global {
 
     /// Pushes the bag into the global queue and replaces the bag with a new empty bag.
     pub(crate) fn push_bag(&self, bag: &mut Bag, guard: &Guard) {
-        GLOBAL_GARBAGE_COUNT.fetch_add(bag.0.len(), Ordering::AcqRel);
+        if cfg!(feature = "stat-garbage") {
+            GLOBAL_GARBAGE_COUNT
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |garbage| {
+                    let old_count = garbage >> 32;
+                    let old_max = garbage as u32;
+
+                    let new_count = old_count + bag.0.len();
+                    let new_max = old_max.max(new_count as u32);
+                    Some(new_count << 32 | (new_max as usize))
+                })
+                .unwrap();
+        }
+
         let bag = mem::replace(bag, Bag::new());
 
         atomic::fence(Ordering::SeqCst);
@@ -233,7 +245,17 @@ impl Global {
             ) {
                 None => break,
                 Some(sealed_bag) => {
-                    GLOBAL_GARBAGE_COUNT.fetch_sub(sealed_bag.bag.0.len(), Ordering::AcqRel);
+                    if cfg!(feature = "stat-garbage") {
+                        GLOBAL_GARBAGE_COUNT
+                            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |garbage| {
+                                let old_count = garbage >> 32;
+                                let old_max = garbage as u32;
+
+                                let new_count = old_count - sealed_bag.bag.0.len();
+                                Some(new_count << 32 | (old_max as usize))
+                            })
+                            .unwrap();
+                    }
                     drop(sealed_bag);
                 }
             }

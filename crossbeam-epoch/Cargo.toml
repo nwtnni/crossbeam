@@ -17,6 +17,8 @@ categories = ["concurrency", "memory-management", "no-std"]
 [features]
 default = ["std"]
 
+stat-garbage = []
+
 # Enable to use APIs that require `std`.
 # This is enabled by default.
 std = ["alloc", "crossbeam-utils/std"]
